@@ -22,9 +22,19 @@ jobs:
       - run: npm run generate
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       - run: npm run render
-      - run: npm run publish
+      - name: Guardar video y texto para descargar
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-del-dia
+          path: |
+            out/video.mp4
+            data/caption.txt
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Intentar publicar en Instagram
+        continue-on-error: true
+        run: npm run publish
         env:
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
@@ -33,6 +43,7 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
       - name: Guardar historial
         run: |
+          node --input-type=commonjs -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('data/props.json'));const h=JSON.parse(fs.readFileSync('data/history.json'));if(!h.length||h[h.length-1].topic!==p.topic){h.push({date:new Date().toISOString().slice(0,10),topic:p.topic});fs.writeFileSync('data/history.json',JSON.stringify(h,null,2));}"
           git config user.name "reels-bot"
           git config user.email "reels-bot@users.noreply.github.com"
           git add data/history.json
