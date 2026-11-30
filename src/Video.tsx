@@ -2,7 +2,7 @@ import React from 'react';
 import {
   AbsoluteFill,
   Audio,
-  Img,
+  OffthreadVideo,
   Series,
   interpolate,
   spring,
@@ -11,79 +11,101 @@ import {
   useVideoConfig,
 } from 'remotion';
 
-export type Slide = {text: string; image: string};
-export type Props = {slides: Slide[]; music: string | null};
+export const FPS = 30;
+export type Segment = {src: string; start: number; duration: number};
+export type Props = {segments: Segment[]; hook: string | null; music: string | null};
 
-export const SLIDE_FRAMES = 90; // 3 s por slide a 30 fps
-const ACCENT = '#a855f7';
+export const totalFrames = (segments: Segment[]) =>
+  segments.reduce((sum, s) => sum + Math.round(s.duration * FPS), 0);
 
-const SlideView: React.FC<{slide: Slide; index: number; total: number}> = ({
-  slide,
+const Shot: React.FC<{seg: Segment; index: number; isLast: boolean; hook: string | null}> = ({
+  seg,
   index,
-  total,
+  isLast,
+  hook,
 }) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
+  const len = Math.round(seg.duration * FPS);
 
-  const zoom = interpolate(frame, [0, SLIDE_FRAMES], [1.05, 1.22]);
-  const enter = spring({frame: frame - 6, fps, config: {damping: 14}});
-  const translateY = interpolate(enter, [0, 1], [60, 0]);
-  const fadeOut = interpolate(frame, [SLIDE_FRAMES - 8, SLIDE_FRAMES], [1, 0.0], {
-    extrapolateLeft: 'clamp',
-  });
-  const isFirst = index === 0;
+  const punch = spring({frame, fps, config: {damping: 200}});
+  const push = interpolate(frame, [0, len], [1, 1.07]);
+  const scale = (1.1 - 0.1 * punch) * push;
+
+  const flash = index === 0 ? 0 : interpolate(frame, [0, 5], [0.5, 0], {extrapolateRight: 'clamp'});
+  const fadeIn = index === 0 ? interpolate(frame, [0, 12], [1, 0], {extrapolateRight: 'clamp'}) : 0;
+  const fadeOut = isLast ? interpolate(frame, [len - 14, len], [0, 1], {extrapolateLeft: 'clamp'}) : 0;
+
+  const hookOpacity =
+    index === 0 && hook
+      ? interpolate(frame, [18, 30, 95, 110], [0, 1, 1, 0], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'})
+      : 0;
 
   return (
-    <AbsoluteFill style={{backgroundColor: '#0b0b14'}}>
-      {slide.image ? (
-        <AbsoluteFill style={{transform: `scale(${zoom})`}}>
-          <Img src={staticFile(slide.image)} style={{width: '100%', height: '100%', objectFit: 'cover'}} />
-        </AbsoluteFill>
-      ) : (
-        <AbsoluteFill style={{background: 'linear-gradient(160deg,#1e1b4b,#0b0b14)'}} />
-      )}
+    <AbsoluteFill style={{backgroundColor: '#05040c'}}>
+      <AbsoluteFill style={{transform: `scale(${scale})`}}>
+        <OffthreadVideo
+          src={staticFile(`clips/${seg.src}`)}
+          startFrom={Math.round(seg.start * fps)}
+          muted
+          style={{width: '100%', height: '100%', objectFit: 'cover'}}
+        />
+      </AbsoluteFill>
 
       <AbsoluteFill
-        style={{background: 'linear-gradient(to bottom, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0.0) 50%, rgba(0,0,0,0.8) 100%)'}}
+        style={{
+          background: 'linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%)',
+          mixBlendMode: 'soft-light',
+          opacity: 0.5,
+        }}
+      />
+      <AbsoluteFill
+        style={{background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.7) 100%)'}}
       />
 
-      {/* Barra de progreso */}
-      <div style={{position: 'absolute', top: 70, left: 60, right: 60, display: 'flex', gap: 10}}>
-        {Array.from({length: total}).map((_, i) => (
-          <div key={i} style={{flex: 1, height: 8, borderRadius: 4, background: i <= index ? ACCENT : 'rgba(255,255,255,0.3)'}} />
-        ))}
-      </div>
+      {hook ? (
+        <AbsoluteFill style={{justifyContent: 'flex-end', alignItems: 'center', padding: '0 80px 300px'}}>
+          <div
+            style={{
+              opacity: hookOpacity,
+              fontFamily: 'Impact, "Arial Black", sans-serif',
+              fontSize: 72,
+              lineHeight: 1.05,
+              textAlign: 'center',
+              color: '#fff',
+              textTransform: 'uppercase',
+              letterSpacing: 2,
+              textShadow: '0 0 24px #a855f7, 0 4px 14px rgba(0,0,0,0.9)',
+            }}
+          >
+            {hook}
+          </div>
+        </AbsoluteFill>
+      ) : null}
 
-      <AbsoluteFill style={{justifyContent: 'flex-end', padding: '0 70px 260px'}}>
-        <div
-          style={{
-            transform: `translateY(${translateY}px)`,
-            opacity: enter * fadeOut,
-            fontFamily: 'Impact, "Arial Black", sans-serif',
-            fontSize: isFirst ? 112 : 88,
-            lineHeight: 1.05,
-            color: '#fff',
-            textTransform: 'uppercase',
-            textShadow: `0 0 30px ${ACCENT}, 0 6px 18px rgba(0,0,0,0.9)`,
-            textAlign: 'center',
-          }}
-        >
-          {slide.text}
-        </div>
-      </AbsoluteFill>
+      <AbsoluteFill style={{backgroundColor: '#fff', opacity: flash}} />
+      <AbsoluteFill style={{backgroundColor: '#000', opacity: Math.max(fadeIn, fadeOut)}} />
     </AbsoluteFill>
   );
 };
 
-export const GamerSetup: React.FC<Props> = ({slides, music}) => (
-  <AbsoluteFill style={{backgroundColor: '#000'}}>
-    {music ? <Audio src={staticFile(music)} volume={0.5} /> : null}
-    <Series>
-      {slides.map((slide, i) => (
-        <Series.Sequence key={i} durationInFrames={SLIDE_FRAMES}>
-          <SlideView slide={slide} index={i} total={slides.length} />
-        </Series.Sequence>
-      ))}
-    </Series>
-  </AbsoluteFill>
-);
+export const GamerSetup: React.FC<Props> = ({segments, hook, music}) => {
+  const {durationInFrames} = useVideoConfig();
+  return (
+    <AbsoluteFill style={{backgroundColor: '#000'}}>
+      {music ? (
+        <Audio
+          src={staticFile(music)}
+          volume={(f) => interpolate(f, [durationInFrames - 30, durationInFrames], [0.85, 0], {extrapolateLeft: 'clamp'})}
+        />
+      ) : null}
+      <Series>
+        {segments.map((seg, i) => (
+          <Series.Sequence key={i} durationInFrames={Math.max(1, Math.round(seg.duration * FPS))}>
+            <Shot seg={seg} index={i} isLast={i === segments.length - 1} hook={hook} />
+          </Series.Sequence>
+        ))}
+      </Series>
+    </AbsoluteFill>
+  );
+};
