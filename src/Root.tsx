@@ -1,15 +1,8 @@
 import React from 'react';
 import {Composition} from 'remotion';
-import {GamerSetup, Props, SLIDE_FRAMES} from './Video';
+import {FPS, GamerSetup, Props, totalFrames} from './Video';
 
-const defaultProps: Props = {
-  slides: [
-    {text: 'Tu cuarto gamer soñado', image: ''},
-    {text: 'Luces RGB detrás del monitor', image: ''},
-    {text: 'Sígueme para más setups', image: ''},
-  ],
-  music: null,
-};
+const defaultProps: Props = {segments: [], hook: 'Tu setup gamer soñado', music: null};
 
 export const RemotionRoot: React.FC = () => (
   <Composition
@@ -17,11 +10,11 @@ export const RemotionRoot: React.FC = () => (
     component={GamerSetup}
     width={1080}
     height={1920}
-    fps={30}
-    durationInFrames={SLIDE_FRAMES * 3}
+    fps={FPS}
+    durationInFrames={FPS * 10}
     defaultProps={defaultProps}
     calculateMetadata={({props}) => ({
-      durationInFrames: Math.max(1, props.slides.length) * SLIDE_FRAMES,
+      durationInFrames: Math.max(1, totalFrames(props.segments)),
     })}
   />
 );
